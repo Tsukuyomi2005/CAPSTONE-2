@@ -195,7 +195,10 @@ const applicationTables = {
     petType: v.optional(v.union(v.literal("dog"), v.literal("cat"))),
     petName: v.string(),
     breed: v.string(),
+    /** Approximate or computed age in years (kept in sync when birthDate is set). */
     age: v.number(),
+    /** Optional YYYY-MM-DD; when set, age is derived from this date. */
+    birthDate: v.optional(v.string()),
     weight: v.number(),
     gender: v.union(v.literal("male"), v.literal("female")),
     color: v.string(),

@@ -17,6 +17,7 @@ type ConvexPetDoc = {
   petName: string;
   breed: string;
   age: number;
+  birthDate?: string;
   weight: number;
   gender: 'male' | 'female';
   color: string;
@@ -60,6 +61,7 @@ function convertPetRecord(doc: ConvexPetDoc): PetRecord {
     petName: doc.petName,
     breed: doc.breed,
     age: doc.age,
+    birthDate: doc.birthDate,
     weight: doc.weight,
     gender: doc.gender,
     color: doc.color,
@@ -110,7 +112,9 @@ export function usePetRecordsStore() {
   // @ts-ignore
   const deletePetRecordMutation = useMutation(api.petRecords.remove);
 
-  const records: PetRecord[] = petRecordsData?.map(convertPetRecord) ?? [];
+  const records: PetRecord[] = (petRecordsData?.map(convertPetRecord) ?? [])
+    .slice()
+    .sort((a, b) => a.petName.localeCompare(b.petName, undefined, { sensitivity: 'base' }));
 
   const addRecord = async (record: Omit<PetRecord, 'id'>) => {
     const ownerEmail = currentUserEmail || getCurrentUserEmail();
@@ -124,6 +128,7 @@ export function usePetRecordsStore() {
       petName: record.petName,
       breed: record.breed,
       age: record.age,
+      birthDate: record.birthDate,
       weight: record.weight,
       gender: record.gender,
       color: record.color,
@@ -142,6 +147,7 @@ export function usePetRecordsStore() {
       petName?: string;
       breed?: string;
       age?: number;
+      birthDate?: string;
       weight?: number;
       gender?: 'male' | 'female';
       color?: string;
@@ -158,6 +164,7 @@ export function usePetRecordsStore() {
     if (updates.petName !== undefined) updateData.petName = updates.petName;
     if (updates.breed !== undefined) updateData.breed = updates.breed;
     if (updates.age !== undefined) updateData.age = updates.age;
+    if (updates.birthDate !== undefined) updateData.birthDate = updates.birthDate;
     if (updates.weight !== undefined) updateData.weight = updates.weight;
     if (updates.gender !== undefined) updateData.gender = updates.gender;
     if (updates.color !== undefined) updateData.color = updates.color;

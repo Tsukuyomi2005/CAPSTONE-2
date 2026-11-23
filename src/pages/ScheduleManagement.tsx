@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import type { Appointment } from '../types';
 import { createAppointmentIdMap, generateAppointmentId as generateSequentialAppointmentId } from '../utils/appointmentId';
 import { hasRescheduleHistory } from '../utils/appointmentRescheduleDisplay';
+import { AppointmentPaymentBreakdown } from '../utils/paymentDetailsDisplay';
 
 const legacyServices: Record<string, string> = {
   'vaccination-deworming': 'Vaccination & Deworming',
@@ -865,26 +866,10 @@ export function ScheduleManagement() {
                     </p>
                   </div>
                   <div>
-                    <p className="text-sm text-gray-600">Price</p>
-                    <p className="font-medium text-gray-900">
-                      ₱{weeklyDetailAppointment.price?.toLocaleString() || '0'}
-                    </p>
-                  </div>
-                  <div>
                     <p className="text-sm text-gray-600">Status</p>
                     <div className="mt-1">
                       <AppointmentStatusBadges appointment={weeklyDetailAppointment} />
                     </div>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Payment Status</p>
-                    <p className="font-medium text-gray-900">
-                      {weeklyDetailAppointment.paymentStatus === 'fully_paid'
-                        ? 'Fully Paid'
-                        : weeklyDetailAppointment.paymentStatus === 'down_payment_paid'
-                          ? 'Down Payment Paid'
-                          : 'Pending'}
-                    </p>
                   </div>
                   {(weeklyDetailAppointment.rescheduleCount ?? 0) > 0 && (
                     <div className="col-span-2">
@@ -895,6 +880,10 @@ export function ScheduleManagement() {
                     </div>
                   )}
                 </div>
+                <AppointmentPaymentBreakdown
+                  price={weeklyDetailAppointment.price}
+                  paymentStatus={weeklyDetailAppointment.paymentStatus}
+                />
                 <RescheduleHistorySection appointment={weeklyDetailAppointment} />
                 <OwnerCancellationSummary appointment={weeklyDetailAppointment} />
                 {weeklyDetailAppointment.reason && (

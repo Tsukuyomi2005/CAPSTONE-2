@@ -2,6 +2,78 @@ import type { ReactNode } from 'react';
 import type { Appointment } from '../types';
 import { resolveReferenceNumber } from './referenceNumber';
 
+export const getDepositAmount = (price: number): number => Math.round(price * 0.3);
+
+export const getRemainingBalance = (price: number): number =>
+  price - getDepositAmount(price);
+
+export const formatPaymentStatusLabel = (
+  paymentStatus?: Appointment['paymentStatus'],
+): string => {
+  if (paymentStatus === 'fully_paid') return 'Fully Paid';
+  if (paymentStatus === 'down_payment_paid') return 'Down Payment Paid';
+  return 'Pending';
+};
+
+/** Grouped payment summary for appointment detail panels. */
+export function AppointmentPaymentBreakdown({
+  price,
+  paymentStatus,
+}: {
+  price?: number;
+  paymentStatus?: Appointment['paymentStatus'];
+}) {
+  const total = price || 0;
+  const deposit = getDepositAmount(total);
+  const remaining = getRemainingBalance(total);
+
+  return (
+    <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
+      <p className="text-sm font-semibold text-gray-900 mb-3">Payment</p>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <p className="text-sm text-gray-600">Total Price</p>
+          <p className="font-medium text-gray-900">₱{total.toLocaleString()}</p>
+        </div>
+        <div>
+          <p className="text-sm text-gray-600">Payment Status</p>
+          <p className="font-medium text-gray-900">{formatPaymentStatusLabel(paymentStatus)}</p>
+        </div>
+        {paymentStatus === 'down_payment_paid' && (
+          <>
+            <div>
+              <p className="text-sm text-gray-600">Deposit Paid (30%)</p>
+              <p className="font-medium text-green-700">₱{deposit.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600">Remaining Balance</p>
+              <p className="font-medium text-amber-700">₱{remaining.toLocaleString()}</p>
+            </div>
+          </>
+        )}
+        {paymentStatus === 'pending' && total > 0 && (
+          <>
+            <div>
+              <p className="text-sm text-gray-600">Deposit Due (30%)</p>
+              <p className="font-medium text-gray-900">₱{deposit.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600">Balance After Deposit</p>
+              <p className="font-medium text-gray-900">₱{remaining.toLocaleString()}</p>
+            </div>
+          </>
+        )}
+        {paymentStatus === 'fully_paid' && (
+          <div className="col-span-2">
+            <p className="text-sm text-gray-600">Amount Paid</p>
+            <p className="font-medium text-green-700">₱{total.toLocaleString()}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export const formatPaymentMethodLabel = (method?: string): string => {
   switch (method) {
     case 'gcash':

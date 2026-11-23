@@ -105,6 +105,8 @@ export interface PetRecord {
   petName: string;
   breed: string;
   age: number;
+  /** YYYY-MM-DD when known; age is computed from this. */
+  birthDate?: string;
   weight: number;
   gender: 'male' | 'female';
   color: string;

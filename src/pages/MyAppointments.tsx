@@ -22,6 +22,7 @@ import { AppointmentStatusBadges, RescheduleHistorySection } from '../components
 import { toast } from 'sonner';
 import type { Appointment } from '../types';
 import { createAppointmentIdMap, generateAppointmentId as generateSequentialAppointmentId } from '../utils/appointmentId';
+import { AppointmentPaymentBreakdown } from '../utils/paymentDetailsDisplay';
 
 // Legacy service mapping for backward compatibility with old appointment data
 const legacyServices: Record<string, string> = {
@@ -562,22 +563,10 @@ export function MyAppointments() {
                     <p className="font-medium text-gray-900">{formatTime(selectedAppointment.time)}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-gray-600">Price</p>
-                    <p className="font-medium text-gray-900">₱{selectedAppointment.price?.toLocaleString() || '0'}</p>
-                  </div>
-                  <div>
                     <p className="text-sm text-gray-600">Status</p>
                     <div className="mt-1">
                       <AppointmentStatusBadges appointment={selectedAppointment} />
                     </div>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Payment Status</p>
-                    <p className="font-medium text-gray-900">
-                      {selectedAppointment.paymentStatus === 'fully_paid' ? 'Fully Paid' :
-                       selectedAppointment.paymentStatus === 'down_payment_paid' ? 'Down Payment Paid' :
-                       'Pending'}
-                    </p>
                   </div>
                   {(selectedAppointment.rescheduleCount ?? 0) > 0 && (
                     <div className="col-span-2">
@@ -588,6 +577,10 @@ export function MyAppointments() {
                     </div>
                   )}
                 </div>
+                <AppointmentPaymentBreakdown
+                  price={selectedAppointment.price}
+                  paymentStatus={selectedAppointment.paymentStatus}
+                />
                 <RescheduleHistorySection appointment={selectedAppointment} />
                 <OwnerCancellationSummary appointment={selectedAppointment} />
                 {selectedAppointment.reason && (

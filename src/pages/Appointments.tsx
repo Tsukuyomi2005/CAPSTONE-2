@@ -19,6 +19,9 @@ import 'react-calendar/dist/Calendar.css';
 
 type BookingStep = 1 | 2 | 3 | 4;
 
+/** Sentinel: client has no preferred vet — assign least-busy available on that day. */
+const NO_VET_PREFERENCE = '__any_available__';
+
 export function Appointments() {
   const { appointments, allAppointments, addAppointment, updateAppointment } = useAppointmentStore();
   const { isTimeSlotAvailable, getSchedulesByDate } = useScheduleStore();
@@ -406,6 +409,36 @@ export function Appointments() {
 
   const availableVets = getAvailableVets();
 
+  const countVetBookingsOnDate = (vetName: string, dateStr: string): number => {
+    return allAppointments.filter(
+      (apt) =>
+        apt.vet === vetName &&
+        apt.date === dateStr &&
+        (apt.status === 'pending' || apt.status === 'approved')
+    ).length;
+  };
+
+  /** Among available vets, pick least bookings that day; ties → alphabetical. */
+  const pickLeastBusyVet = (vetNames: string[], dateStr: string): string | null => {
+    if (vetNames.length === 0) return null;
+    const sorted = [...vetNames].sort((a, b) => {
+      const diff = countVetBookingsOnDate(a, dateStr) - countVetBookingsOnDate(b, dateStr);
+      if (diff !== 0) return diff;
+      return a.localeCompare(b);
+    });
+    return sorted[0] ?? null;
+  };
+
+  const resolveAssignedVet = (): string | null => {
+    if (!selectedVet) return null;
+    if (selectedVet !== NO_VET_PREFERENCE) return selectedVet;
+    if (!selectedDate) return null;
+    return pickLeastBusyVet(availableVets, formatDateLocal(selectedDate));
+  };
+
+  const assignedVetPreview = resolveAssignedVet();
+  const hasVetSelection = selectedVet === NO_VET_PREFERENCE || availableVets.includes(selectedVet);
+
   const handleNext = () => {
     if (currentStep === 1) {
       if (!selectedService) {
@@ -422,10 +455,15 @@ export function Appointments() {
         toast.error('No veterinarians available for this timeslot. Please choose another timeslot.');
         return;
       }
+      setSelectedVet('');
       setCurrentStep(3);
     } else if (currentStep === 3) {
-      if (!selectedVet) {
-        toast.error('Please select a veterinarian');
+      if (!hasVetSelection) {
+        toast.error('Please select a veterinarian or choose no preference');
+        return;
+      }
+      if (selectedVet === NO_VET_PREFERENCE && !assignedVetPreview) {
+        toast.error('No veterinarians available to auto-assign for this timeslot.');
         return;
       }
       // Walk-in details (pet name, customer name, phone, weight if required) must be complete before step 4.
@@ -509,6 +547,7 @@ export function Appointments() {
   const handleTimeSlotClick = (time: string) => {
     if (isSlotAvailable(time)) {
       setSelectedTime(time);
+      setSelectedVet('');
     }
   };
 
@@ -573,7 +612,11 @@ export function Appointments() {
   };
 
   const handlePaymentSuccess = async (paymentData: any) => {
-    if (!validateForm() || !selectedService || !selectedVet || !selectedDate || !selectedTime) {
+    const assignedVet = resolveAssignedVet();
+    if (!validateForm() || !selectedService || !assignedVet || !selectedDate || !selectedTime) {
+      if (selectedVet === NO_VET_PREFERENCE && !assignedVet) {
+        toast.error('No veterinarians available to auto-assign. Please choose another timeslot.');
+      }
       return;
     }
 
@@ -586,7 +629,7 @@ export function Appointments() {
         date: formatDateLocal(selectedDate),
         time: selectedTime,
         reason: formData.reason,
-        vet: selectedVet,
+        vet: assignedVet,
         status: 'pending',
         serviceType: selectedService.id,
         price: bookingPrice,
@@ -615,8 +658,14 @@ export function Appointments() {
   };
 
   const handleReceiptDone = () => {
+    const wasAutoAssigned = selectedVet === NO_VET_PREFERENCE;
+    const assignedName = resolveAssignedVet();
     resetBookingForm();
-    toast.success('Appointment booked successfully!');
+    toast.success(
+      wasAutoAssigned && assignedName
+        ? `Appointment booked — assigned to ${assignedName} (least busy for that day)`
+        : 'Appointment booked successfully!'
+    );
   };
 
   const handleProceedToPayment = () => {
@@ -627,7 +676,11 @@ export function Appointments() {
   };
 
   const handleBookAppointment = async () => {
-    if (!validateForm() || !selectedService || !selectedVet || !selectedDate || !selectedTime) {
+    const assignedVet = resolveAssignedVet();
+    if (!validateForm() || !selectedService || !assignedVet || !selectedDate || !selectedTime) {
+      if (selectedVet === NO_VET_PREFERENCE && !assignedVet) {
+        toast.error('No veterinarians available to auto-assign. Please choose another timeslot.');
+      }
       return;
     }
 
@@ -640,7 +693,7 @@ export function Appointments() {
         date: formatDateLocal(selectedDate),
         time: selectedTime,
         reason: formData.reason,
-        vet: selectedVet,
+        vet: assignedVet,
         status: 'pending',
         serviceType: selectedService.id,
         price: bookingPrice,
@@ -651,7 +704,11 @@ export function Appointments() {
         }
       });
 
-      toast.success('Appointment booked successfully!');
+      toast.success(
+        selectedVet === NO_VET_PREFERENCE
+          ? `Appointment booked — assigned to ${assignedVet} (least busy for that day)`
+          : 'Appointment booked successfully!'
+      );
       
       // Reset form
       setWalkInPetWeight('');
@@ -804,10 +861,12 @@ export function Appointments() {
                   if (isDateAvailable(date)) {
                     setSelectedDate(date);
                     setSelectedTime(''); // Reset time when date changes
+                    setSelectedVet('');
                   } else {
                     toast.error('No veterinarians are available on this day. Please select another date.');
                     setSelectedDate(null);
                     setSelectedTime('');
+                    setSelectedVet('');
                   }
                 }}
                 value={selectedDate}
@@ -999,29 +1058,56 @@ export function Appointments() {
                 </div>
               )}
               
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {availableVets.length > 0 ? (
-                  availableVets.map((vet) => (
+              {availableVets.length > 0 ? (
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-sm font-medium text-gray-700 mb-2">No preferred veterinarian?</p>
                     <button
-                      key={vet}
-                      onClick={() => setSelectedVet(vet)}
-                      className={`p-4 rounded-lg border-2 text-left transition-all duration-200 ${
-                        selectedVet === vet
-                          ? 'border-[#5a3720] bg-[#fbe9d7] shadow-lg shadow-[#6b4423]/30 ring-1 ring-[#8a5a3b]/25'
+                      type="button"
+                      onClick={() => setSelectedVet(NO_VET_PREFERENCE)}
+                      className={`inline-flex max-w-full flex-col items-start px-4 py-2.5 rounded-lg border-2 text-left transition-all duration-200 ${
+                        selectedVet === NO_VET_PREFERENCE
+                          ? 'border-[#5a3720] bg-[#fbe9d7] shadow-md shadow-[#6b4423]/20 ring-1 ring-[#8a5a3b]/25'
                           : 'border-[#5C4033]/35 bg-[#fffaf5] hover:border-[#6b4423]/60 hover:bg-[#fff3e6]'
                       }`}
                     >
-                      <h3 className="font-semibold text-gray-900">{vet}</h3>
+                      <span className="font-semibold text-gray-900">No preference</span>
+                      <span className="text-xs text-gray-600 mt-0.5">
+                        Auto-assign least-busy vet
+                        {selectedVet === NO_VET_PREFERENCE && assignedVetPreview
+                          ? ` · ${assignedVetPreview}`
+                          : ''}
+                      </span>
                     </button>
-                  ))
-                ) : (
-                  <div className="col-span-2 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                    <p className="text-yellow-800">
-                      No veterinarians available for the selected date and time. Please choose a different date or time.
-                    </p>
                   </div>
-                )}
-              </div>
+
+                  <div>
+                    <p className="text-sm font-medium text-gray-700 mb-2">Or choose a veterinarian</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 auto-rows-fr">
+                      {availableVets.map((vet) => (
+                        <button
+                          type="button"
+                          key={vet}
+                          onClick={() => setSelectedVet(vet)}
+                          className={`h-full min-h-[3.5rem] w-full px-4 py-3 rounded-lg border-2 text-left transition-all duration-200 flex flex-col justify-center ${
+                            selectedVet === vet
+                              ? 'border-[#5a3720] bg-[#fbe9d7] shadow-lg shadow-[#6b4423]/30 ring-1 ring-[#8a5a3b]/25'
+                              : 'border-[#5C4033]/35 bg-[#fffaf5] hover:border-[#6b4423]/60 hover:bg-[#fff3e6]'
+                          }`}
+                        >
+                          <h3 className="font-semibold text-gray-900">{vet}</h3>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                  <p className="text-yellow-800">
+                    No veterinarians available for the selected date and time. Please choose a different date or time.
+                  </p>
+                </div>
+              )}
             </>
           ) : (
             <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
@@ -1038,7 +1124,7 @@ export function Appointments() {
             </button>
             <button
               onClick={handleNext}
-              disabled={!selectedVet || !selectedDate || !selectedTime || (isWalkInBooking && !walkInDetailsComplete)}
+              disabled={!hasVetSelection || !selectedDate || !selectedTime || (isWalkInBooking && !walkInDetailsComplete)}
               className="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               Next
@@ -1209,7 +1295,13 @@ export function Appointments() {
                     <span className="text-gray-600">Veterinarian:</span>
                   </div>
                   <div>
-                    <span className="font-medium text-gray-900">{selectedVet}</span>
+                    <span className="font-medium text-gray-900">
+                      {selectedVet === NO_VET_PREFERENCE
+                        ? assignedVetPreview
+                          ? `${assignedVetPreview} (auto-assigned)`
+                          : 'No preference (auto-assign)'
+                        : selectedVet}
+                    </span>
                   </div>
                   
                   <div>

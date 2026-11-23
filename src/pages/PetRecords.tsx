@@ -4,6 +4,15 @@ import { usePetRecordsStore } from '../stores/petRecordsStore';
 import { PetRecordModal } from '../components/PetRecordModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { PetRecord } from '../types';
+import { computeAgeYearsFromBirthDate, formatPetAgeLabel } from '../utils/petAge';
+
+function displayPetAge(record: PetRecord): string {
+  if (record.birthDate) {
+    const liveAge = computeAgeYearsFromBirthDate(record.birthDate);
+    return formatPetAgeLabel(liveAge, record.birthDate);
+  }
+  return formatPetAgeLabel(record.age);
+}
 
 // Cat Icon Component
 const CatIcon = ({ className }: { className?: string }) => (
@@ -127,7 +136,7 @@ export function PetRecords() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
                 <div>
                   <span className="text-gray-500">Age:</span>
-                  <p className="font-medium">{record.age} years</p>
+                  <p className="font-medium">{displayPetAge(record)}</p>
                 </div>
                 <div>
                   <span className="text-gray-500">Weight:</span>
@@ -271,7 +280,10 @@ export function PetRecords() {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div><span className="text-gray-500">Type:</span> <p className="font-medium capitalize">{selectedRecord.petType || 'N/A'}</p></div>
                 <div><span className="text-gray-500">Breed:</span> <p className="font-medium">{selectedRecord.breed}</p></div>
-                <div><span className="text-gray-500">Age:</span> <p className="font-medium">{selectedRecord.age} years</p></div>
+                <div className="col-span-2">
+                  <span className="text-gray-500">Age:</span>
+                  <p className="font-medium">{displayPetAge(selectedRecord)}</p>
+                </div>
                 <div><span className="text-gray-500">Weight:</span> <p className="font-medium">{selectedRecord.weight} kg</p></div>
                 <div><span className="text-gray-500">Gender:</span> <p className="font-medium capitalize">{selectedRecord.gender}</p></div>
                 <div><span className="text-gray-500">Color:</span> <p className="font-medium">{selectedRecord.color}</p></div>

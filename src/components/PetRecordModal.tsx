@@ -1,9 +1,18 @@
-import { useState, useEffect, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { useState, useEffect, useRef, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { X, Plus, Trash2, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePetRecordsStore } from '../stores/petRecordsStore';
 import { useRoleStore } from '../stores/roleStore';
 import type { PetRecord, PetAllergyEntry, PetRecentIllnessEntry } from '../types';
+import { computeAgeYearsFromBirthDate } from '../utils/petAge';
+import {
+  BREED_OTHER,
+  BREED_UNKNOWN,
+  getBreedOptions,
+  resolveBreedSelection,
+} from '../constants/petBreeds';
+
+type AgeEntryMode = 'birthDate' | 'approximate';
 
 interface PetRecordModalProps {
   isOpen: boolean;
@@ -36,6 +45,7 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
     petName: '',
     breed: '',
     age: 0,
+    birthDate: '',
     weight: 0,
     gender: 'male' as 'male' | 'female',
     color: '',
@@ -44,6 +54,11 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
     vaccinations: [] as { name: string; date: string }[],
     allergies: [] as PetAllergyEntry[],
   });
+  const [ageMode, setAgeMode] = useState<AgeEntryMode>('birthDate');
+  const [breedChoice, setBreedChoice] = useState('');
+  const [customBreed, setCustomBreed] = useState('');
+  const [breedMenuOpen, setBreedMenuOpen] = useState(false);
+  const breedMenuRef = useRef<HTMLDivElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [newVaccination, setNewVaccination] = useState({ name: '', date: today });
   const [newAllergy, setNewAllergy] = useState('');
@@ -54,11 +69,20 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
 
   useEffect(() => {
     if (record) {
+      const hasBirthDate = !!record.birthDate;
+      const petType = record.petType || '';
+      const resolved = resolveBreedSelection(record.breed, petType);
+      setAgeMode(hasBirthDate ? 'birthDate' : 'approximate');
+      setBreedChoice(resolved.choice);
+      setCustomBreed(resolved.customBreed);
       setFormData({
-        petType: record.petType || '',
+        petType,
         petName: record.petName,
         breed: record.breed,
-        age: record.age,
+        age: hasBirthDate
+          ? computeAgeYearsFromBirthDate(record.birthDate!)
+          : record.age,
+        birthDate: record.birthDate || '',
         weight: record.weight,
         gender: record.gender,
         color: record.color,
@@ -68,11 +92,15 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
         allergies: record.allergies ?? [],
       });
     } else {
+      setAgeMode('birthDate');
+      setBreedChoice('');
+      setCustomBreed('');
       setFormData({
         petType: '',
         petName: '',
         breed: '',
         age: 0,
+        birthDate: '',
         weight: 0,
         gender: 'male',
         color: '',
@@ -91,8 +119,38 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
       date: today,
     });
     setNewAllergy('');
+    setBreedMenuOpen(false);
     setErrors({});
   }, [record, isOpen]);
+
+  useEffect(() => {
+    if (!breedMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (breedMenuRef.current?.contains(e.target as Node)) return;
+      setBreedMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [breedMenuOpen]);
+
+  const ageReady =
+    ageMode === 'birthDate'
+      ? !!formData.birthDate && formData.age >= 0
+      : formData.age > 0;
+
+  const resolvedBreed =
+    breedChoice === BREED_OTHER
+      ? customBreed.trim()
+      : breedChoice === BREED_UNKNOWN
+        ? BREED_UNKNOWN
+        : breedChoice;
+
+  const breedReady =
+    breedChoice === BREED_OTHER
+      ? customBreed.trim().length > 0
+      : breedChoice.length > 0;
+
+  const breedOptions = getBreedOptions(formData.petType);
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -103,10 +161,18 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
     if (!formData.petName.trim()) {
       newErrors.petName = 'Pet name is required';
     }
-    if (!formData.breed.trim()) {
+    if (!breedChoice) {
       newErrors.breed = 'Breed is required';
+    } else if (breedChoice === BREED_OTHER && !customBreed.trim()) {
+      newErrors.breed = 'Please type the breed';
     }
-    if (formData.age <= 0) {
+    if (ageMode === 'birthDate') {
+      if (!formData.birthDate) {
+        newErrors.birthDate = 'Birthdate is required';
+      } else if (formData.birthDate > today) {
+        newErrors.birthDate = 'Birthdate cannot be in the future';
+      }
+    } else if (formData.age <= 0) {
       newErrors.age = 'Age must be greater than 0';
     }
     if (formData.weight <= 0) {
@@ -126,11 +192,16 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
     if (!validateForm()) return;
 
     try {
+      const resolvedAge =
+        ageMode === 'birthDate' && formData.birthDate
+          ? computeAgeYearsFromBirthDate(formData.birthDate)
+          : formData.age;
       const payload: Partial<PetRecord> = {
         petType: formData.petType,
         petName: formData.petName,
-        breed: formData.breed,
-        age: formData.age,
+        breed: resolvedBreed,
+        age: resolvedAge,
+        birthDate: ageMode === 'birthDate' ? formData.birthDate : '',
         weight: formData.weight,
         gender: formData.gender,
         color: formData.color,
@@ -254,15 +325,36 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
                   value={formData.petType}
                   onChange={(e: ChangeEvent<HTMLSelectElement>) => {
                     const newPetType = e.target.value as 'dog' | 'cat' | '';
-                    setFormData({
-                      ...formData,
+                    // Keep filled progress on accidental type changes.
+                    // Only remap breed if the current preset isn't valid for the new type
+                    // (becomes Other with the previous value, or stays if shared/Unknown).
+                    const currentBreed =
+                      breedChoice === BREED_OTHER
+                        ? customBreed.trim()
+                        : breedChoice === BREED_UNKNOWN
+                          ? BREED_UNKNOWN
+                          : breedChoice;
+                    const resolved = resolveBreedSelection(currentBreed, newPetType);
+                    const nextBreedValue =
+                      resolved.choice === BREED_OTHER
+                        ? resolved.customBreed
+                        : resolved.choice === BREED_UNKNOWN
+                          ? BREED_UNKNOWN
+                          : resolved.choice;
+
+                    setBreedChoice(resolved.choice);
+                    setCustomBreed(resolved.customBreed);
+                    setBreedMenuOpen(false);
+                    setFormData((prev) => ({
+                      ...prev,
                       petType: newPetType,
-                      petName: '',
-                      breed: '',
-                      age: 0,
-                      weight: 0,
-                      gender: 'male',
-                      color: '',
+                      breed: nextBreedValue,
+                    }));
+                    setErrors((prev) => {
+                      const next = { ...prev };
+                      delete next.petType;
+                      delete next.breed;
+                      return next;
                     });
                   }}
                   className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
@@ -299,18 +391,104 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Breed *
                 </label>
-                <input
-                  type="text"
-                  value={formData.breed}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                    setFormData({ ...formData, breed: e.target.value })
-                  }
-                  disabled={!formData.petName.trim()}
-                  className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
-                    errors.breed ? 'border-red-500' : 'border-gray-300'
-                  } ${!formData.petName.trim() ? 'bg-gray-100 cursor-not-allowed' : ''}`}
-                  placeholder="Enter breed"
-                />
+                <div className="relative" ref={breedMenuRef}>
+                  <button
+                    type="button"
+                    disabled={!formData.petName.trim() || !formData.petType}
+                    onClick={() => setBreedMenuOpen((open) => !open)}
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 border rounded-lg text-left focus:outline-none focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
+                      errors.breed ? 'border-red-500' : 'border-gray-300'
+                    } ${
+                      !formData.petName.trim() || !formData.petType
+                        ? 'bg-gray-100 cursor-not-allowed text-gray-400'
+                        : 'bg-[#ffffff] text-gray-900'
+                    }`}
+                  >
+                    <span className={`truncate ${breedChoice ? 'text-gray-900' : 'text-gray-500'}`}>
+                      {breedChoice === BREED_OTHER
+                        ? 'Other (type breed)'
+                        : breedChoice === BREED_UNKNOWN
+                          ? 'Unknown'
+                          : breedChoice || 'Select breed'}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${breedMenuOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                  {breedMenuOpen && (
+                    <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-lg border border-gray-300 bg-[#ffffff] shadow-md">
+                      <ul className="max-h-32 overflow-y-auto overscroll-contain py-1 text-sm">
+                        {breedOptions.map((breed) => (
+                          <li key={breed}>
+                            <button
+                              type="button"
+                              className={`w-full px-3 py-1.5 text-left hover:bg-gray-100 ${
+                                breedChoice === breed ? 'bg-gray-100 font-medium' : 'text-gray-900'
+                              }`}
+                              onClick={() => {
+                                setBreedChoice(breed);
+                                setCustomBreed('');
+                                setFormData({ ...formData, breed });
+                                setBreedMenuOpen(false);
+                              }}
+                            >
+                              {breed}
+                            </button>
+                          </li>
+                        ))}
+                        <li>
+                          <button
+                            type="button"
+                            className={`w-full px-3 py-1.5 text-left hover:bg-gray-100 ${
+                              breedChoice === BREED_OTHER ? 'bg-gray-100 font-medium' : 'text-gray-900'
+                            }`}
+                            onClick={() => {
+                              setBreedChoice(BREED_OTHER);
+                              setFormData({ ...formData, breed: customBreed });
+                              setBreedMenuOpen(false);
+                            }}
+                          >
+                            Other (type breed)
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            className={`w-full px-3 py-1.5 text-left hover:bg-gray-100 ${
+                              breedChoice === BREED_UNKNOWN ? 'bg-gray-100 font-medium' : 'text-gray-900'
+                            }`}
+                            onClick={() => {
+                              setBreedChoice(BREED_UNKNOWN);
+                              setCustomBreed('');
+                              setFormData({ ...formData, breed: BREED_UNKNOWN });
+                              setBreedMenuOpen(false);
+                            }}
+                          >
+                            Unknown
+                          </button>
+                        </li>
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                {breedChoice === BREED_OTHER && (
+                  <input
+                    type="text"
+                    value={customBreed}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      setCustomBreed(e.target.value);
+                      setFormData({ ...formData, breed: e.target.value });
+                    }}
+                    disabled={!formData.petName.trim()}
+                    className={`mt-2 w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
+                      errors.breed ? 'border-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder="Type the breed"
+                  />
+                )}
+                {breedChoice === BREED_UNKNOWN && (
+                  <p className="text-xs text-gray-500 mt-1">Breed will be saved as Unknown</p>
+                )}
                 {errors.breed && <p className="text-red-500 text-sm mt-1">{errors.breed}</p>}
               </div>
 
@@ -323,9 +501,9 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
                   onChange={(e: ChangeEvent<HTMLSelectElement>) =>
                     setFormData({ ...formData, gender: e.target.value as 'male' | 'female' })
                   }
-                  disabled={!formData.breed.trim()}
+                  disabled={!breedReady}
                   className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
-                    !formData.breed.trim() ? 'bg-gray-100 cursor-not-allowed' : 'border-gray-300'
+                    !breedReady ? 'bg-gray-100 cursor-not-allowed' : 'border-gray-300'
                   }`}
                 >
                   <option value="male">Male</option>
@@ -333,27 +511,109 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
                 </select>
               </div>
 
-              <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-2 space-y-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Age (years) *
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    value={formData.age || ''}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                      setFormData({ ...formData, age: parseFloat(e.target.value) || 0 })
-                    }
-                    disabled={!formData.breed.trim()}
-                    className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
-                      errors.age ? 'border-red-500' : 'border-gray-300'
-                    } ${!formData.breed.trim() ? 'bg-gray-100 cursor-not-allowed' : ''}`}
-                    placeholder="Age"
-                  />
-                  {errors.age && <p className="text-red-500 text-sm mt-1">{errors.age}</p>}
+                  <p className="block text-sm font-medium text-gray-700 mb-2">
+                    How do you want to enter age? *
+                  </p>
+                  <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden">
+                    <button
+                      type="button"
+                      disabled={!breedReady}
+                      onClick={() => {
+                        setAgeMode('birthDate');
+                        setErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.age;
+                          return next;
+                        });
+                      }}
+                      className={`px-3 py-1.5 text-sm transition-colors ${
+                        ageMode === 'birthDate'
+                          ? 'bg-[#A47148] text-white'
+                          : 'bg-white text-gray-700 hover:bg-gray-50'
+                      } ${!breedReady ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    >
+                      Birthdate
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!breedReady}
+                      onClick={() => {
+                        setAgeMode('approximate');
+                        setFormData((prev) => ({ ...prev, birthDate: '' }));
+                        setErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.birthDate;
+                          return next;
+                        });
+                      }}
+                      className={`px-3 py-1.5 text-sm border-l border-gray-300 transition-colors ${
+                        ageMode === 'approximate'
+                          ? 'bg-[#A47148] text-white'
+                          : 'bg-white text-gray-700 hover:bg-gray-50'
+                      } ${!breedReady ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    >
+                      Approximate age
+                    </button>
+                  </div>
                 </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {ageMode === 'birthDate' ? (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Birthdate *
+                    </label>
+                    <input
+                      type="date"
+                      max={today}
+                      value={formData.birthDate}
+                      onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                        const birthDate = e.target.value;
+                        setFormData({
+                          ...formData,
+                          birthDate,
+                          age: birthDate ? computeAgeYearsFromBirthDate(birthDate) : 0,
+                        });
+                      }}
+                      disabled={!breedReady}
+                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
+                        errors.birthDate ? 'border-red-500' : 'border-gray-300'
+                      } ${!breedReady ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                    />
+                    {formData.birthDate && (
+                      <p className="text-xs text-gray-500 mt-1">
+                        Age: {formData.age} year{formData.age === 1 ? '' : 's'} (auto-calculated)
+                      </p>
+                    )}
+                    {errors.birthDate && (
+                      <p className="text-red-500 text-sm mt-1">{errors.birthDate}</p>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Age (years) *
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      value={formData.age || ''}
+                      onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                        setFormData({ ...formData, age: parseFloat(e.target.value) || 0 })
+                      }
+                      disabled={!breedReady}
+                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
+                        errors.age ? 'border-red-500' : 'border-gray-300'
+                      } ${!breedReady ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                      placeholder="Age"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Use when exact birthdate is unknown</p>
+                    {errors.age && <p className="text-red-500 text-sm mt-1">{errors.age}</p>}
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -367,10 +627,10 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
                     onChange={(e: ChangeEvent<HTMLInputElement>) =>
                       setFormData({ ...formData, weight: parseFloat(e.target.value) || 0 })
                     }
-                    disabled={!formData.age || formData.age <= 0}
+                    disabled={!ageReady}
                     className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#A47148] focus:border-transparent ${
                       errors.weight ? 'border-red-500' : 'border-gray-300'
-                    } ${!formData.age || formData.age <= 0 ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                    } ${!ageReady ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                     placeholder="Weight"
                   />
                   {errors.weight && <p className="text-red-500 text-sm mt-1">{errors.weight}</p>}
@@ -393,6 +653,7 @@ export function PetRecordModal({ isOpen, onClose, record }: PetRecordModalProps)
                     placeholder="Color / markings"
                   />
                   {errors.color && <p className="text-red-500 text-sm mt-1">{errors.color}</p>}
+                </div>
                 </div>
               </div>
             </div>

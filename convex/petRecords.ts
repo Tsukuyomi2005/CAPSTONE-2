@@ -20,6 +20,7 @@ export const list = query({
       petName: v.string(),
       breed: v.string(),
       age: v.number(),
+      birthDate: v.optional(v.string()),
       weight: v.number(),
       gender: v.union(v.literal("male"), v.literal("female")),
       color: v.string(),
@@ -66,6 +67,7 @@ export const add = mutation({
     petName: v.string(),
     breed: v.string(),
     age: v.number(),
+    birthDate: v.optional(v.string()),
     weight: v.number(),
     gender: v.union(v.literal("male"), v.literal("female")),
     color: v.string(),
@@ -95,6 +97,7 @@ export const add = mutation({
       petName: args.petName,
       breed: args.breed,
       age: args.age,
+      ...(args.birthDate ? { birthDate: args.birthDate } : {}),
       weight: args.weight,
       gender: args.gender,
       color: args.color,
@@ -117,6 +120,8 @@ export const update = mutation({
     petName: v.optional(v.string()),
     breed: v.optional(v.string()),
     age: v.optional(v.number()),
+    /** Pass "" to clear birthDate when switching to approximate age. */
+    birthDate: v.optional(v.string()),
     weight: v.optional(v.number()),
     gender: v.optional(v.union(v.literal("male"), v.literal("female"))),
     color: v.optional(v.string()),
@@ -140,10 +145,14 @@ export const update = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { id, ...updates } = args;
+    const { id, birthDate, ...rest } = args;
     const record = await ctx.db.get(id);
     if (!record) {
       throw new Error("Pet record not found");
+    }
+    const updates: Record<string, unknown> = { ...rest };
+    if (birthDate !== undefined) {
+      updates.birthDate = birthDate.trim() === "" ? undefined : birthDate;
     }
     await ctx.db.patch(id, updates);
     return null;
