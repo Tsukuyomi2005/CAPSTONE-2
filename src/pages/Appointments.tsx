@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, type ChangeEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Calendar from 'react-calendar';
-import { Clock, ChevronRight, ChevronLeft, CreditCard, Smartphone, User, Phone, Mail, FileText, Building2 } from 'lucide-react';
+import { Clock, ChevronRight, ChevronLeft, CreditCard, Smartphone, User, Phone, Mail, FileText, Building2, Heart } from 'lucide-react';
 import { useAppointmentStore } from '../stores/appointmentStore';
 import { useScheduleStore } from '../stores/scheduleStore';
 import { useRoleStore } from '../stores/roleStore';
@@ -23,6 +24,7 @@ type BookingStep = 1 | 2 | 3 | 4;
 const NO_VET_PREFERENCE = '__any_available__';
 
 export function Appointments() {
+  const navigate = useNavigate();
   const { appointments, allAppointments, addAppointment, updateAppointment } = useAppointmentStore();
   const { isTimeSlotAvailable, getSchedulesByDate } = useScheduleStore();
   const { role } = useRoleStore();
@@ -30,6 +32,7 @@ export function Appointments() {
   const { services } = useServiceStore();
   const { staff } = useStaffStore();
   const { allAvailability } = useAvailabilityStore();
+  const ownerNeedsPetRecord = role === 'owner' && petRecords.length === 0;
   
   // Get active veterinarians from staff
   const allActiveVets = staff
@@ -739,6 +742,43 @@ export function Appointments() {
     { number: 4, label: 'Payment Method' },
   ];
 
+  if (ownerNeedsPetRecord) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">Book Your Appointment</h1>
+          <p className="text-gray-600 mt-2">
+            Schedule your next visit with our professional veterinarians
+          </p>
+        </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 sm:p-8 max-w-xl">
+          <div className="flex items-start gap-3">
+            <div className="rounded-full bg-amber-100 p-2 text-amber-800">
+              <Heart className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-amber-950">Add a pet record first</h2>
+              <p className="mt-2 text-sm text-amber-900">
+                You don&apos;t have any pets on file yet. Booking needs a pet record so we can
+                select your pet and apply the correct service details (including weight-based pricing).
+                Add your pet, then come back to book — you won&apos;t have to restart after filling
+                the earlier steps.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/pet-records')}
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-800 transition-colors"
+              >
+                <Heart className="h-4 w-4" />
+                Go to Pet Records
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -1144,18 +1184,33 @@ export function Appointments() {
                 Pet Name *
               </label>
               {role === 'owner' ? (
-                <select
-                  value={formData.petName}
-                  onChange={(e: ChangeEvent<HTMLSelectElement>) => setFormData({ ...formData, petName: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                >
-                  <option value="">Select a pet</option>
-                  {petRecords.map((pet) => (
-                    <option key={pet.id} value={pet.petName}>
-                      {pet.petName} {pet.breed ? `(${pet.breed})` : ''}
-                    </option>
-                  ))}
-                </select>
+                <div className="space-y-2">
+                  <select
+                    value={formData.petName}
+                    onChange={(e: ChangeEvent<HTMLSelectElement>) => setFormData({ ...formData, petName: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                  >
+                    <option value="">Select a pet</option>
+                    {petRecords.map((pet) => (
+                      <option key={pet.id} value={pet.petName}>
+                        {pet.petName} {pet.breed ? `(${pet.breed})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {petRecords.length === 0 && (
+                    <p className="text-sm text-amber-800">
+                      No pets found.{' '}
+                      <button
+                        type="button"
+                        onClick={() => navigate('/pet-records')}
+                        className="font-semibold underline hover:text-amber-950"
+                      >
+                        Add a pet record
+                      </button>{' '}
+                      before continuing.
+                    </p>
+                  )}
+                </div>
               ) : (
                 <input
                   type="text"

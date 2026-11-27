@@ -257,6 +257,26 @@ export function Dashboard() {
 
     return (
       <div className="space-y-8">
+        {!hasPets && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-amber-900">Add a pet record before booking</p>
+              <p className="text-sm text-amber-800 mt-1">
+                New accounts need at least one pet on file. Appointments use your pet&apos;s record
+                (including weight for pricing), so add your pet first to avoid restarting the booking.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/pet-records')}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-800 transition-colors"
+            >
+              <Heart className="h-4 w-4" />
+              Add pet record
+            </button>
+          </div>
+        )}
+
         {/* Hero section */}
         <div className="relative overflow-hidden rounded-3xl bg-[#6B4423] p-6 sm:p-8">
           <div className="absolute inset-0 bg-white/15 pointer-events-none" aria-hidden />
@@ -278,18 +298,18 @@ export function Dashboard() {
               </p>
               <div className="mt-4 flex flex-wrap gap-3">
                 <button
-                  onClick={() => navigate('/appointments')}
+                  onClick={() => navigate(hasPets ? '/appointments' : '/pet-records')}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-purple-700 text-sm font-semibold shadow-sm hover:bg-indigo-50 transition-colors"
                 >
                   <Calendar className="h-4 w-4" />
-                  Book a new appointment
+                  {hasPets ? 'Book a new appointment' : 'Add a pet, then book'}
                 </button>
                 <button
                   onClick={() => navigate('/pet-records')}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 text-white text-sm font-semibold border border-white/30 hover:bg-white/15 transition-colors"
                 >
                   <Heart className="h-4 w-4" />
-                  View pet records
+                  {hasPets ? 'View pet records' : 'Add pet record'}
                 </button>
               </div>
             </div>
@@ -369,10 +389,18 @@ export function Dashboard() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-gray-500">
-                You don&apos;t have any pet records yet. Add your pet&apos;s information to track their
-                health history.
-              </p>
+              <div className="flex flex-col gap-2 flex-1 min-h-0">
+                <p className="text-sm text-gray-500">
+                  No pets yet. Add a pet record before you book an appointment.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/pet-records')}
+                  className="text-sm font-semibold text-purple-700 hover:text-purple-800 text-left"
+                >
+                  Add pet record →
+                </button>
+              </div>
             )}
           </div>
         </div>
